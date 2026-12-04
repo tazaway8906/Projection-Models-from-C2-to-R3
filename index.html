@@ -1989,7 +1989,7 @@ function applyComponentFormula(){
     state.formula.expr='u(x,y)='+reInput.value+'; v(x,y)='+imInput.value;state.formula.error=null;
     reInput.classList.remove('input-error');imInput.classList.remove('input-error');errorEl.textContent='';
     updateFormulaBranchUI();
-    document.getElementById('parameterPanel').classList.toggle('hidden',!hasParameterN(realParsed)||!hasParameterN(imagParsed));
+    document.getElementById('parameterPanel').classList.toggle('hidden',!(hasParameterN(realParsed)||hasParameterN(imagParsed)));
     if(state.category==='formula')scheduleRender();
   }catch(err){
     state.formula.error=err&&err.message?err.message:String(err);
