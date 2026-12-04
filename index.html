@@ -1362,9 +1362,8 @@ function computeAndRender(){
     if(![d.xmin,d.xmax,d.ymin,d.ymax,d.res,d.limit].every(Number.isFinite)||d.xmin>=d.xmax||d.ymin>=d.ymax)throw Error('表示範囲は最小値 < 最大値にしてください。');
     if(state.category==='formula'&&!state.overlay.enabled&&!state.rootMode.enabled&&!state.formula.parsed)return;
     updateFormulaDisplay();
-    const dragging=sliderDragging||viewportDragging;
-    const snapshot=structuredClone(state);snapshot.domain.res=dragging?Math.min(35,d.res):d.res;
-    const key=JSON.stringify({state:snapshot,n:parameterN.value,cross:exhibitView==='cross',dragging});
+    const snapshot=structuredClone(state);snapshot.domain.res=(sliderDragging||viewportDragging)?Math.min(35,d.res):d.res;
+    const key=JSON.stringify({state:snapshot,n:parameterN.value,cross:exhibitView==='cross',dragging:sliderDragging||viewportDragging});
     if(workerBusy&&activeCalculationKey===key)return;
     if(workerBusy){calculationWorker.terminate();calculationWorker=null;workerBusy=false;}
     calculationId++;
@@ -1381,7 +1380,7 @@ function computeAndRender(){
     if(!calculationWorker)calculationWorker=createCalculationWorker();
     workerBusy=true;
     const feedback=document.getElementById('renderState');feedback.classList.add('busy');feedback.textContent=sliderDragging?'操作中…':'計算中…';
-    calculationWorker.postMessage({id:calculationId,state:snapshot,parameterN:{...parameterN},cross:exhibitView==='cross',dragging});
+    calculationWorker.postMessage({id:calculationId,state:snapshot,parameterN:{...parameterN},cross:exhibitView==='cross',dragging:sliderDragging||viewportDragging});
   }catch(error){showCalculationError(error.message);}
 }
 function paintCalculation(result,id){
