@@ -189,8 +189,8 @@
         <label>Im(z) min <input id="ymin" type="text" value="-3"></label>
         <label>Im(z) max <input id="ymax" type="text" value="3"></label>
       </div>
-      <label class="field-label">解像度（グリッド分割数）: <span id="resVal">85</span></label>
-      <input id="resolution" type="range" min="25" max="145" step="10" value="85">
+      <label class="field-label">解像度（グリッド分割数）: <span id="resVal">105</span></label>
+      <input id="resolution" type="range" min="25" max="145" step="10" value="105">
       <p class="section-note">65で通常表示、105〜145で細部を確認できます。スライダーを離すと描画します。</p>
       <div class="quality-note">まずは範囲 −3〜3 で観察。細部は範囲を狭めて拡大すると、軽さと精度を両立できます。</div><details class="advanced">
         <summary>詳細設定</summary>
@@ -653,7 +653,7 @@ const state = {
   trig:{ type:'sin', A:{re:1,im:0}, k:{re:1,im:0} },
   explog:{ type:'exp', A:{re:1,im:0}, k:{re:1,im:0} },
   formula:{ expr:'z^2+sin(z)', parsed:null, branch:0, error:null },
-  domain:{ xmin:-1.2, xmax:1.2, ymin:-1.2, ymax:1.2, res:85, limit:500 },
+  domain:{ xmin:-1.2, xmax:1.2, ymin:-1.2, ymax:1.2, res:105, limit:500 },
   plane:{ enabled:false, re:0, im:0 },
   overlay:{ enabled:false },
   region:{ expr:'', clauses:null, error:null },
@@ -1235,7 +1235,7 @@ function plotlyRender(divId,data,layout,config){
   layout.uirevision='exhibit-'+window.__viewRevision;
   layout.width=el.clientWidth||700;layout.height=el.clientHeight||500;
   config={...config,responsive:false,displayModeBar:false,displaylogo:false,scrollZoom:true,plotGlPixelRatio:Math.min(2,window.devicePixelRatio||1)};
-  if(layout.scene){layout.scene.aspectmode='cube';layout.scene.dragmode='orbit';}
+  if(layout.scene){layout.scene.aspectmode='auto';layout.scene.dragmode='orbit';}
   let q=plotQueues.get(divId);if(!q){q={busy:false,next:null};plotQueues.set(divId,q);}
   const promise=new Promise(resolve=>{
     if(q.next)q.next.resolve();q.next={data,layout,config,resolve};
@@ -1466,8 +1466,8 @@ function resetExhibit(){
   const slider=document.getElementById('parameterNSlider'),number=document.getElementById('parameterN');
   for(const el of [slider,number]){el.min=1;el.max=10;el.step=1;el.value=2;}
   document.getElementById('parameterMin').value=1;document.getElementById('parameterMax').value=10;document.getElementById('parameterStep').value=1;
-  document.getElementById('parameterError').textContent='';state.domain.res=85;state.domain.limit=500;
-  document.getElementById('resolution').value=85;document.getElementById('resVal').textContent=85;document.getElementById('clipLimit').value=500;document.getElementById('limitVal').textContent=500;
+  document.getElementById('parameterError').textContent='';state.domain.res=105;state.domain.limit=500;
+  document.getElementById('resolution').value=105;document.getElementById('resVal').textContent=105;document.getElementById('clipLimit').value=500;document.getElementById('limitVal').textContent=500;
   document.querySelectorAll('dialog[open]').forEach(d=>d.close());document.body.classList.remove('sidebar-collapsed','sidebar-mobile-open');
   document.getElementById('touchKeyboard').classList.add('hidden');document.getElementById('keyboardBtn').setAttribute('aria-expanded','false');
   window.__complexViewerCamera=null;window.__viewRevision++;exhibitView='real';useSample('power');setExhibitView('real');
@@ -1661,7 +1661,7 @@ function plotSurfaceMulti(divId, xs, ys, items, zTitle){
   const layout = {
     paper_bgcolor:'#ffffff',
     font:{color:'#555', family:'Arial, sans-serif', size:12},
-    margin:{l:14,r:14,t:18,b:14},
+    margin:{l:4,r:4,t:10,b:4},
     showlegend: items.length>0,
     legend:{font:{size:10,color:'#233248'}, bgcolor:'rgba(0,0,0,0)', x:0, y:1},
     scene:{
@@ -1709,7 +1709,7 @@ function plotSurface(divId, xs, ys, Z, zTitle, colorscale, planeZ, markerPoints)
   const layout={
     paper_bgcolor:'#ffffff',
     font:{color:'#555', family:'Arial, sans-serif', size:12},
-    margin:{l:14,r:14,t:18,b:14},
+    margin:{l:4,r:4,t:10,b:4},
     scene:{
       xaxis:Object.assign({title:'Re(z)', range:[xs[0], xs[xs.length-1]], autorange:false}, axisStyle),
       yaxis:Object.assign({title:'Im(z)', range:[ys[0], ys[ys.length-1]], autorange:false}, axisStyle),
