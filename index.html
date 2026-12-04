@@ -117,8 +117,21 @@
     </div>
 
     <div class="section hidden" id="formulaPanel">
-      <label class="field-label">f(z) = （直接入力。w=... / w^n=... の陰関数も可）</label>
-      <input type="text" id="formulaInput" value="z^2+sin(z)" spellcheck="false" autocomplete="off">
+      <div class="formula-mode" role="group" aria-label="関数の入力形式">
+        <button type="button" id="complexModeBtn" class="active" aria-pressed="true">f(z)</button>
+        <button type="button" id="componentModeBtn" aria-pressed="false">u(x,y), v(x,y)</button>
+      </div>
+      <div id="complexFormulaWrap">
+        <label class="field-label">f(z) = （直接入力。w=... / w^n=... の陰関数も可）</label>
+        <input type="text" id="formulaInput" value="z^2+sin(z)" spellcheck="false" autocomplete="off">
+      </div>
+      <div id="componentFormulaWrap" class="hidden">
+        <label class="field-label">実部 u(x,y) =</label>
+        <input type="text" id="realComponentInput" value="x^2-y^2" spellcheck="false" autocomplete="off">
+        <label class="field-label">虚部 v(x,y) =</label>
+        <input type="text" id="imagComponentInput" value="2*x*y" spellcheck="false" autocomplete="off">
+        <p class="section-note">x = Re(z)、y = Im(z)。各式は実数値の式として入力します。</p>
+      </div>
       <div class="formula-error" id="formulaError"></div>
       <div id="formulaBranchWrap" class="hidden" style="margin-top:8px;">
         <label class="field-label">枝（branch）: w^n=... は n個の解を持つため、どれを表示するか選びます</label>
@@ -425,6 +438,8 @@ function parseExprTokens(tokens){
       if(name==='i') return {type:'num', value:{re:0, im:1}};
       if(name==='n') return {type:'parameter', name:'n'};
       if(name==='z') return {type:'var'};
+      if(name==='x') return {type:'varx'};
+      if(name==='y') return {type:'vary'};
       if(name==='w') return {type:'varw'};
       throw new Error(`不明な記号: "${t.value}"`);
     }
@@ -446,6 +461,8 @@ function evalAst(node, z, w){
     case 'num': return node.value;
     case 'parameter': return {re:parameterN.value, im:0};
     case 'var': return z;
+    case 'varx': if(state.formula.mode!=='components') throw new Error('x と y は u(x,y), v(x,y) モードで使います'); return {re:z.re,im:0};
+    case 'vary': if(state.formula.mode!=='components') throw new Error('x と y は u(x,y), v(x,y) モードで使います'); return {re:z.im,im:0};
     case 'varw':
       if(w===undefined) throw new Error('w はこの文脈では使えません（陰関数の式 w=... / w^n=... の中でのみ使えます）');
       return w;
@@ -652,7 +669,7 @@ const state = {
   ]},
   trig:{ type:'sin', A:{re:1,im:0}, k:{re:1,im:0} },
   explog:{ type:'exp', A:{re:1,im:0}, k:{re:1,im:0} },
-  formula:{ expr:'z^2+sin(z)', parsed:null, branch:0, error:null },
+  formula:{ mode:'complex', expr:'z^2+sin(z)', parsed:null, branch:0, error:null, realExpr:'x^2-y^2', imagExpr:'2*x*y', realParsed:null, imagParsed:null },
   domain:{ xmin:-1.2, xmax:1.2, ymin:-1.2, ymax:1.2, res:105, limit:500 },
   plane:{ enabled:false, re:0, im:0 },
   overlay:{ enabled:false },
@@ -1209,6 +1226,10 @@ function evalFn(z){
     return cMul(state.trig.A, base);
   }
   if(state.category==='formula'){
+    if(state.formula.mode==='components'){
+      if(!state.formula.realParsed||!state.formula.imagParsed) throw new Error('実部・虚部の式を入力してください');
+      return {re:evalAst(state.formula.realParsed,z).re,im:evalAst(state.formula.imagParsed,z).re};
+    }
     if(!state.formula.parsed) throw new Error('数式が入力されていません');
     return evalImplicit(state.formula.parsed, z, state.formula.branch);
   }
@@ -1360,7 +1381,7 @@ function computeAndRender(){
   try{
     const d=state.domain;
     if(![d.xmin,d.xmax,d.ymin,d.ymax,d.res,d.limit].every(Number.isFinite)||d.xmin>=d.xmax||d.ymin>=d.ymax)throw Error('表示範囲は最小値 < 最大値にしてください。');
-    if(state.category==='formula'&&!state.overlay.enabled&&!state.rootMode.enabled&&!state.formula.parsed)return;
+    if(state.category==='formula'&&!state.overlay.enabled&&!state.rootMode.enabled&&(state.formula.mode==='components'?(!state.formula.realParsed||!state.formula.imagParsed):!state.formula.parsed))return;
     updateFormulaDisplay();
     const snapshot=structuredClone(state);snapshot.domain.res=(sliderDragging||viewportDragging)?Math.min(35,d.res):d.res;
     const key=JSON.stringify({state:snapshot,n:parameterN.value,cross:exhibitView==='cross',dragging:sliderDragging||viewportDragging});
@@ -1445,7 +1466,8 @@ function useSample(name){
   document.getElementById('planeToggle').checked=false;document.getElementById('planeYre').value='0';document.getElementById('planeYim').value='0';
   document.getElementById('planeYre').disabled=true;document.getElementById('planeYim').disabled=true;
   state.region.expr='';state.region.clauses=null;document.getElementById('regionInput').value='';
-  const bounds=name==='roots'?[-.6,1.6,-1.1,1.1]:[-1.2,1.2,-1.2,1.2];
+  setFormulaInputMode('complex',false);
+  const bounds=name==='roots'?[-.6,1.6,-1.1,1.1]:[-3,3,-3,3];
   ['xmin','xmax','ymin','ymax'].forEach((key,i)=>{state.domain[key]=bounds[i];document.getElementById(key).value=bounds[i];});
   window.__viewRevision++;document.querySelectorAll('[data-sample]').forEach(el=>el.classList.toggle('active',el.dataset.sample===name));
   if(name==='roots'||name==='split')setExhibitView('cross');else computeAndRender();
@@ -1466,26 +1488,21 @@ function resetExhibit(){
   const slider=document.getElementById('parameterNSlider'),number=document.getElementById('parameterN');
   for(const el of [slider,number]){el.min=1;el.max=10;el.step=1;el.value=2;}
   document.getElementById('parameterMin').value=1;document.getElementById('parameterMax').value=10;document.getElementById('parameterStep').value=1;
-  document.getElementById('parameterError').textContent='';state.domain.res=105;state.domain.limit=500;
-  document.getElementById('resolution').value=105;document.getElementById('resVal').textContent=105;document.getElementById('clipLimit').value=500;document.getElementById('limitVal').textContent=500;
+  document.getElementById('parameterError').textContent='';state.domain.xmin=-3;state.domain.xmax=3;state.domain.ymin=-3;state.domain.ymax=3;state.domain.res=105;state.domain.limit=500;
+  document.getElementById('resolution').value=105;document.getElementById('resVal').textContent=105;
+  ['xmin','xmax','ymin','ymax'].forEach((k,i)=>document.getElementById(k).value=[-3,3,-3,3][i]);document.getElementById('clipLimit').value=500;document.getElementById('limitVal').textContent=500;
   document.querySelectorAll('dialog[open]').forEach(d=>d.close());document.body.classList.remove('sidebar-collapsed','sidebar-mobile-open');
   document.getElementById('touchKeyboard').classList.add('hidden');document.getElementById('keyboardBtn').setAttribute('aria-expanded','false');
   window.__complexViewerCamera=null;window.__viewRevision++;exhibitView='real';useSample('power');setExhibitView('real');
 }
 function zoomGraph(factor){
-  if(exhibitView==='cross'){
-    const d=state.domain,cx=(d.xmin+d.xmax)/2,cy=(d.ymin+d.ymax)/2;
-    const hx=Math.max(1e-8,Math.min(1e6,(d.xmax-d.xmin)*factor/2)),hy=Math.max(1e-8,Math.min(1e6,(d.ymax-d.ymin)*factor/2));
-    Object.assign(d,{xmin:cx-hx,xmax:cx+hx,ymin:cy-hy,ymax:cy+hy});
-    ['xmin','xmax','ymin','ymax'].forEach(key=>document.getElementById(key).value=Number(d[key].toPrecision(9)));
-    window.__viewRevision++;computeAndRender();
-  }else{
-    const camera=structuredClone(window.__complexViewerCamera||{eye:{x:1.5,y:-1.5,z:1}});
-    ['x','y','z'].forEach(key=>camera.eye[key]*=factor);
-    const distance=Math.hypot(camera.eye.x,camera.eye.y,camera.eye.z);if(distance<.15||distance>20)return;
-    window.__complexViewerCamera=camera;
-    ['plotReal','plotImag'].forEach(id=>{const el=document.getElementById(id);if(el.data&&!isSpaceHidden(id))Plotly.relayout(el,{'scene.camera':camera});});
-  }
+  const d=state.domain,cx=(d.xmin+d.xmax)/2,cy=(d.ymin+d.ymax)/2;
+  const hx=Math.max(1e-5,Math.min(1e6,(d.xmax-d.xmin)*factor/2)),hy=Math.max(1e-5,Math.min(1e6,(d.ymax-d.ymin)*factor/2));
+  Object.assign(d,{xmin:cx-hx,xmax:cx+hx,ymin:cy-hy,ymax:cy+hy});
+  ['xmin','xmax','ymin','ymax'].forEach(key=>document.getElementById(key).value=Number(d[key].toPrecision(9)));
+  viewportDragging=true;window.__viewRevision++;scheduleRender();
+  clearTimeout(window.__zoomFinishTimer);
+  window.__zoomFinishTimer=setTimeout(()=>{viewportDragging=false;computeAndRender();},180);
 }
 function initExhibitDOM(){
   const panel=document.getElementById('formulaPanel');document.getElementById('expressionMount').append(panel);
@@ -1511,7 +1528,7 @@ function initExhibit(){
   document.addEventListener('fullscreenchange',()=>{document.getElementById('fullscreenBtn').textContent=document.fullscreenElement?'全画面を終了':'全画面';resizeVisiblePlots();});
   document.getElementById('collapseBtn').onclick=()=>{if(innerWidth<=700)document.body.classList.remove('sidebar-mobile-open');else document.body.classList.add('sidebar-collapsed');requestAnimationFrame(resizeVisiblePlots);};
   document.getElementById('openPanelBtn').onclick=()=>{if(innerWidth<=700)document.body.classList.add('sidebar-mobile-open');else document.body.classList.remove('sidebar-collapsed');requestAnimationFrame(resizeVisiblePlots);};
-  document.getElementById('zoomInBtn').onclick=()=>zoomGraph(.8);document.getElementById('zoomOutBtn').onclick=()=>zoomGraph(1.25);
+  document.getElementById('zoomInBtn').onclick=()=>zoomGraph(1/1.2);document.getElementById('zoomOutBtn').onclick=()=>zoomGraph(1.2);
   document.getElementById('homeViewBtn').onclick=()=>{
     if(exhibitView==='cross'){const expr=state.formula.expr;const d=expr.includes('z-1')?[-.6,1.6,-1.1,1.1]:[-1.2,1.2,-1.2,1.2];['xmin','xmax','ymin','ymax'].forEach((key,i)=>{state.domain[key]=d[i];document.getElementById(key).value=d[i];});window.__viewRevision++;computeAndRender();}
     else{const camera={eye:{x:1.5,y:-1.5,z:1}};window.__complexViewerCamera=camera;['plotReal','plotImag'].forEach(id=>{const el=document.getElementById(id);if(el.data&&!isSpaceHidden(id))Plotly.relayout(el,{'scene.camera':camera});});}
@@ -1611,6 +1628,32 @@ function bindTouchNavigation(el,is3D){
     requestAnimationFrame(settle);
   }
   el.addEventListener('pointerup',finish,{capture:true,passive:false});el.addEventListener('pointercancel',finish,{capture:true,passive:false});
+  if(is3D){
+    let mousePan=null;
+    el.addEventListener('pointerdown',event=>{
+      if(event.pointerType!=='mouse'||event.button!==0||!event.shiftKey)return;
+      event.preventDefault();event.stopImmediatePropagation();mousePan={id:event.pointerId,x:event.clientX,y:event.clientY,domain:{...state.domain}};
+      viewportDragging=true;el.setPointerCapture(event.pointerId);
+    },{capture:true,passive:false});
+    el.addEventListener('pointermove',event=>{
+      if(!mousePan||event.pointerId!==mousePan.id)return;
+      event.preventDefault();event.stopImmediatePropagation();
+      const d=mousePan.domain,dx=(event.clientX-mousePan.x)*(d.xmax-d.xmin)/Math.max(1,el.clientWidth),dy=(event.clientY-mousePan.y)*(d.ymax-d.ymin)/Math.max(1,el.clientHeight),cx=(d.xmin+d.xmax)/2-dx,cy=(d.ymin+d.ymax)/2+dy,hx=(d.xmax-d.xmin)/2,hy=(d.ymax-d.ymin)/2;
+      Object.assign(state.domain,{xmin:cx-hx,xmax:cx+hx,ymin:cy-hy,ymax:cy+hy});
+      ['xmin','xmax','ymin','ymax'].forEach(k=>document.getElementById(k).value=Number(state.domain[k].toPrecision(9)));
+      scheduleRender();
+    },{capture:true,passive:false});
+    const finishMousePan=event=>{
+      if(!mousePan||event.pointerId!==mousePan.id)return;
+      event.preventDefault();event.stopImmediatePropagation();mousePan=null;viewportDragging=false;computeAndRender();
+    };
+    el.addEventListener('pointerup',finishMousePan,{capture:true,passive:false});
+    el.addEventListener('pointercancel',finishMousePan,{capture:true,passive:false});
+    el.addEventListener('wheel',event=>{
+      event.preventDefault();event.stopImmediatePropagation();
+      zoomGraph(Math.pow(1.2,event.deltaY/100));
+    },{capture:true,passive:false});
+  }
   // Prevent the chart's older native touch handler from handling the same gesture twice.
   ['touchstart','touchmove','touchend'].forEach(type=>el.addEventListener(type,event=>{event.preventDefault();event.stopImmediatePropagation();},{capture:true,passive:false}));
 }
@@ -1926,9 +1969,40 @@ function updateFormulaBranchUI(){
   else { sel.value = 0; state.formula.branch = 0; }
 }
 
+function setFormulaInputMode(mode,apply=true){
+  state.formula.mode=mode;
+  document.getElementById('complexFormulaWrap').classList.toggle('hidden',mode!=='complex');
+  document.getElementById('componentFormulaWrap').classList.toggle('hidden',mode!=='components');
+  document.getElementById('complexModeBtn').classList.toggle('active',mode==='complex');
+  document.getElementById('complexModeBtn').setAttribute('aria-pressed',String(mode==='complex'));
+  document.getElementById('componentModeBtn').classList.toggle('active',mode==='components');
+  document.getElementById('componentModeBtn').setAttribute('aria-pressed',String(mode==='components'));
+  if(apply){if(mode==='components')applyComponentFormula();else applyFormula(document.getElementById('formulaInput').value);}
+}
+
+function applyComponentFormula(){
+  const reInput=document.getElementById('realComponentInput'),imInput=document.getElementById('imagComponentInput'),errorEl=document.getElementById('formulaError');
+  try{
+    const realParsed=parseFormula(reInput.value),imagParsed=parseFormula(imInput.value);
+    state.formula.mode='components';state.formula.realExpr=reInput.value;state.formula.imagExpr=imInput.value;
+    state.formula.realParsed=realParsed;state.formula.imagParsed=imagParsed;state.formula.parsed=null;
+    state.formula.expr='u(x,y)='+reInput.value+'; v(x,y)='+imInput.value;state.formula.error=null;
+    reInput.classList.remove('input-error');imInput.classList.remove('input-error');errorEl.textContent='';
+    updateFormulaBranchUI();
+    document.getElementById('parameterPanel').classList.toggle('hidden',!hasParameterN(realParsed)||!hasParameterN(imagParsed));
+    if(state.category==='formula')scheduleRender();
+  }catch(err){
+    state.formula.error=err&&err.message?err.message:String(err);
+    if(reInput.value.trim()==='')reInput.classList.add('input-error');
+    if(imInput.value.trim()==='')imInput.classList.add('input-error');
+    errorEl.textContent='\\u26a0 '+state.formula.error;
+  }
+}
+
 function applyFormula(text){
   const input = document.getElementById('formulaInput');
   const errorEl = document.getElementById('formulaError');
+  state.formula.mode='complex';
   state.formula.expr = text;
   try{
     state.formula.parsed = parseImplicitFormula(text);
@@ -1987,7 +2061,11 @@ function initParameterN(){
 function initFormulaPanel(){
   const input = document.getElementById('formulaInput');
   applyFormula(input.value);
-  input.addEventListener('input', ()=> applyFormula(input.value));
+  input.addEventListener('input', ()=>{if(state.formula.mode==='complex')applyFormula(input.value);});
+  document.getElementById('complexModeBtn').addEventListener('click',()=>setFormulaInputMode('complex'));
+  document.getElementById('componentModeBtn').addEventListener('click',()=>setFormulaInputMode('components'));
+  document.getElementById('realComponentInput').addEventListener('input',()=>{if(state.formula.mode==='components')applyComponentFormula();});
+  document.getElementById('imagComponentInput').addEventListener('input',()=>{if(state.formula.mode==='components')applyComponentFormula();});
 
   document.getElementById('formulaBranch').addEventListener('change', e=>{
     state.formula.branch = +e.target.value;
