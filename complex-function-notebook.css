@@ -16,3 +16,12 @@ input[type=range]::-moz-range-track{height:4px;background:#d5d9de}
 input[type=range]::-moz-range-thumb{width:23px;height:23px;border:3px solid #fff;background:#2d70b3;border-radius:50%;box-shadow:0 0 0 1px #2d70b3}
 .sample-buttons button small{font-size:12px}.app-dialog{overflow:auto}.plot-card .main-svg{touch-action:none}
 .top-actions .start-over:hover,.top-actions .start-over:active{background:#eee;color:#252525}
+
+/* Formula input modes */
+.formula-mode{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
+.formula-mode button{min-height:40px;padding:0 8px;font-size:12px}
+.formula-mode button.active{background:#edf4fb;color:#2d70b3;border-color:#2d70b3}
+#componentFormulaWrap .field-label{display:block}
+#componentFormulaWrap input{width:100%;font:18px Georgia,serif}
+#componentFormulaWrap .section-note{margin:6px 0}
+@media(max-width:700px){.formula-mode button{padding:0 5px;font-size:11px}}
