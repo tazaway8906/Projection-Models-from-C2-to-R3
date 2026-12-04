@@ -22,7 +22,7 @@
  <div class="side-bottom"><button id="keyboardBtn" type="button" aria-expanded="false">⌨ 数式入力</button><span>触って、動かして、考える</span></div>
 </aside>
 <section class="graph-workspace" aria-label="グラフ"><button id="openPanelBtn" class="mobile-toggle" type="button" aria-label="式パネルを開く">☰</button><div class="view-bar"><nav class="view-switch" aria-label="表示する空間"><button type="button" data-view="real" class="active">実部 3D</button><button type="button" data-view="imag">虚部 3D</button><button type="button" data-view="cross">零等高線</button><button type="button" data-view="compare">比較</button></nav><div class="formula-box" id="formulaBox">f(z) = z^n</div></div>
-<div class="plot-stage"><div class="plots" id="plotsSection" data-view="real"><div class="plot-card" id="realSpaceCard"><div class="plot-label">Re f(z)</div><div class="plot" id="plotReal"></div></div><div class="plot-card hidden" id="imagSpaceCard"><div class="plot-label">Im f(z)</div><div class="plot" id="plotImag"></div></div><div class="plot-card hidden" id="crossCard"><div class="plot-label">入力の複素平面 <span id="crossSubtitle"></span></div><div class="plot-cross" id="plotCross"></div><ul class="cross-list" id="crossList"></ul></div></div><div class="hint-card" id="gestureHint"><b>指でドラッグすると回転します</b><span>2本指で拡大・縮小。右の＋／−でも操作できます。</span></div></div>
+<div class="plot-stage"><div class="plots" id="plotsSection" data-view="real"><div class="plot-card" id="realSpaceCard"><div class="plot-label">Re f(z)</div><div class="plot" id="plotReal"></div></div><div class="plot-card hidden" id="imagSpaceCard"><div class="plot-label">Im f(z)</div><div class="plot" id="plotImag"></div></div><div class="plot-card hidden" id="crossCard"><div class="plot-label">入力の複素平面 <span id="crossSubtitle"></span></div><div class="plot-cross" id="plotCross"></div><ul class="cross-list" id="crossList"></ul></div></div><div class="hint-card" id="gestureHint"><b>指でドラッグすると回転します</b><span>2本指で範囲を移動して再計算。指を離すと高精細表示。</span></div></div>
 <div class="graph-tools"><button id="zoomInBtn" type="button" aria-label="拡大">＋</button><button id="zoomOutBtn" type="button" aria-label="縮小">−</button><button id="homeViewBtn" type="button" aria-label="視点を戻す">⌂</button><button id="settingsGraphBtn" type="button" aria-label="グラフ設定">⚙</button></div>
 <footer class="graph-footer"><span id="renderState" class="render-state" role="status" aria-live="polite">準備中</span><span id="spaceCaption">横軸 Re(z) · 奥行 Im(z) · 高さ Re f(z)</span></footer></section>
 </main>
@@ -189,8 +189,8 @@
         <label>Im(z) min <input id="ymin" type="text" value="-3"></label>
         <label>Im(z) max <input id="ymax" type="text" value="3"></label>
       </div>
-      <label class="field-label">解像度（グリッド分割数）: <span id="resVal">65</span></label>
-      <input id="resolution" type="range" min="25" max="145" step="10" value="65">
+      <label class="field-label">解像度（グリッド分割数）: <span id="resVal">85</span></label>
+      <input id="resolution" type="range" min="25" max="145" step="10" value="85">
       <p class="section-note">65で通常表示、105〜145で細部を確認できます。スライダーを離すと描画します。</p>
       <div class="quality-note">まずは範囲 −3〜3 で観察。細部は範囲を狭めて拡大すると、軽さと精度を両立できます。</div><details class="advanced">
         <summary>詳細設定</summary>
@@ -653,7 +653,7 @@ const state = {
   trig:{ type:'sin', A:{re:1,im:0}, k:{re:1,im:0} },
   explog:{ type:'exp', A:{re:1,im:0}, k:{re:1,im:0} },
   formula:{ expr:'z^2+sin(z)', parsed:null, branch:0, error:null },
-  domain:{ xmin:-1.2, xmax:1.2, ymin:-1.2, ymax:1.2, res:65, limit:500 },
+  domain:{ xmin:-1.2, xmax:1.2, ymin:-1.2, ymax:1.2, res:85, limit:500 },
   plane:{ enabled:false, re:0, im:0 },
   overlay:{ enabled:false },
   region:{ expr:'', clauses:null, error:null },
@@ -1234,7 +1234,7 @@ function plotlyRender(divId,data,layout,config){
   const el=document.getElementById(divId);
   layout.uirevision='exhibit-'+window.__viewRevision;
   layout.width=el.clientWidth||700;layout.height=el.clientHeight||500;
-  config={...config,responsive:false,displayModeBar:false,displaylogo:false,scrollZoom:true,plotGlPixelRatio:1};
+  config={...config,responsive:false,displayModeBar:false,displaylogo:false,scrollZoom:true,plotGlPixelRatio:Math.min(2,window.devicePixelRatio||1)};
   if(layout.scene){layout.scene.aspectmode='cube';layout.scene.dragmode='orbit';}
   let q=plotQueues.get(divId);if(!q){q={busy:false,next:null};plotQueues.set(divId,q);}
   const promise=new Promise(resolve=>{
@@ -1302,7 +1302,7 @@ function computeGrid(fn, xs, ys, limit, regionClauses){
   return {Zre, Zim};
 }
 
-let exhibitView='real', sliderDragging=false, calculationWorker=null, workerBusy=false, calculationId=0;
+let exhibitView='real', sliderDragging=false, viewportDragging=false, calculationWorker=null, workerBusy=false, calculationId=0;
 let activeCalculationKey='', cachedCalculationKey='', cachedCalculation=null, lastRenderPromises=[],lastPaintSignature='';
 window.__viewRevision=1;
 function workerCalculate(job){
@@ -1362,8 +1362,9 @@ function computeAndRender(){
     if(![d.xmin,d.xmax,d.ymin,d.ymax,d.res,d.limit].every(Number.isFinite)||d.xmin>=d.xmax||d.ymin>=d.ymax)throw Error('表示範囲は最小値 < 最大値にしてください。');
     if(state.category==='formula'&&!state.overlay.enabled&&!state.rootMode.enabled&&!state.formula.parsed)return;
     updateFormulaDisplay();
-    const snapshot=structuredClone(state);snapshot.domain.res=sliderDragging?Math.min(35,d.res):d.res;
-    const key=JSON.stringify({state:snapshot,n:parameterN.value,cross:exhibitView==='cross',dragging:sliderDragging});
+    const snapshot=structuredClone(state);snapshot.domain.res=dragging?Math.min(35,d.res):d.res;
+    const dragging=sliderDragging||viewportDragging;
+    const key=JSON.stringify({state:snapshot,n:parameterN.value,cross:exhibitView==='cross',dragging});
     if(workerBusy&&activeCalculationKey===key)return;
     if(workerBusy){calculationWorker.terminate();calculationWorker=null;workerBusy=false;}
     calculationId++;
@@ -1380,7 +1381,7 @@ function computeAndRender(){
     if(!calculationWorker)calculationWorker=createCalculationWorker();
     workerBusy=true;
     const feedback=document.getElementById('renderState');feedback.classList.add('busy');feedback.textContent=sliderDragging?'操作中…':'計算中…';
-    calculationWorker.postMessage({id:calculationId,state:snapshot,parameterN:{...parameterN},cross:exhibitView==='cross',dragging:sliderDragging});
+    calculationWorker.postMessage({id:calculationId,state:snapshot,parameterN:{...parameterN},cross:exhibitView==='cross',dragging});
   }catch(error){showCalculationError(error.message);}
 }
 function paintCalculation(result,id){
@@ -1462,12 +1463,12 @@ function updateObservation(){
   else el.textContent='実部が0になる青い線と、虚部が0になる赤い線を比べよう。両方の条件を満たす点が根です。';
 }
 function resetExhibit(){
-  sliderDragging=false;parameterN.value=2;parameterN.min=1;parameterN.max=10;parameterN.step=1;
+  sliderDragging=false;viewportDragging=false;parameterN.value=2;parameterN.min=1;parameterN.max=10;parameterN.step=1;
   const slider=document.getElementById('parameterNSlider'),number=document.getElementById('parameterN');
   for(const el of [slider,number]){el.min=1;el.max=10;el.step=1;el.value=2;}
   document.getElementById('parameterMin').value=1;document.getElementById('parameterMax').value=10;document.getElementById('parameterStep').value=1;
-  document.getElementById('parameterError').textContent='';state.domain.res=65;state.domain.limit=500;
-  document.getElementById('resolution').value=65;document.getElementById('resVal').textContent=65;document.getElementById('clipLimit').value=500;document.getElementById('limitVal').textContent=500;
+  document.getElementById('parameterError').textContent='';state.domain.res=85;state.domain.limit=500;
+  document.getElementById('resolution').value=85;document.getElementById('resVal').textContent=85;document.getElementById('clipLimit').value=500;document.getElementById('limitVal').textContent=500;
   document.querySelectorAll('dialog[open]').forEach(d=>d.close());document.body.classList.remove('sidebar-collapsed','sidebar-mobile-open');
   document.getElementById('touchKeyboard').classList.add('hidden');document.getElementById('keyboardBtn').setAttribute('aria-expanded','false');
   window.__complexViewerCamera=null;window.__viewRevision++;exhibitView='real';useSample('power');setExhibitView('real');
@@ -1544,7 +1545,7 @@ function bindTouchNavigation(el,is3D){
     const center={x:points.reduce((s,p)=>s+p.x,0)/points.length,y:points.reduce((s,p)=>s+p.y,0)/points.length};
     baseline={center,distance:points.length>1?Math.hypot(points[0].x-points[1].x,points[0].y-points[1].y):0,
       camera:structuredClone(window.__complexViewerCamera||el._fullLayout.scene?.camera||{eye:{x:1.5,y:-1.5,z:1}}),
-      xr:el._fullLayout.xaxis?.range?.slice(),yr:el._fullLayout.yaxis?.range?.slice()};
+      xr:el._fullLayout.xaxis?.range?.slice(),yr:el._fullLayout.yaxis?.range?.slice(),domain:{...state.domain}};
   }
   async function flush(){
     frame=0;if(busy||!pending)return;
@@ -1565,16 +1566,24 @@ function bindTouchNavigation(el,is3D){
     fingers.set(event.pointerId,{x:event.clientX,y:event.clientY});
     const points=[...fingers.values()],center={x:points.reduce((s,p)=>s+p.x,0)/points.length,y:points.reduce((s,p)=>s+p.y,0)/points.length};
     if(!baseline)return;
-    let factor=1;
-    if(points.length>1){const distance=Math.hypot(points[0].x-points[1].x,points[0].y-points[1].y);factor=baseline.distance/Math.max(10,distance);}
     if(is3D){
-      const camera=structuredClone(baseline.camera),eye=camera.eye,r0=Math.hypot(eye.x,eye.y,eye.z);
-      let azimuth=Math.atan2(eye.y,eye.x),elevation=Math.asin(eye.z/r0);
-      if(points.length===1){azimuth-=(center.x-baseline.center.x)*.007;elevation=Math.max(-1.45,Math.min(1.45,elevation+(center.y-baseline.center.y)*.006));}
-      const r=Math.max(.15,Math.min(20,r0*factor));
-      camera.eye={x:r*Math.cos(elevation)*Math.cos(azimuth),y:r*Math.cos(elevation)*Math.sin(azimuth),z:r*Math.sin(elevation)};
-      window.__complexViewerCamera=camera;queue({'scene.camera':camera});
+      if(points.length===1){
+        const camera=structuredClone(baseline.camera),eye=camera.eye,r=Math.hypot(eye.x,eye.y,eye.z);
+        let azimuth=Math.atan2(eye.y,eye.x),elevation=Math.asin(eye.z/r);
+        azimuth-=(center.x-baseline.center.x)*.007;
+        elevation=Math.max(-1.45,Math.min(1.45,elevation+(center.y-baseline.center.y)*.006));
+        camera.eye={x:r*Math.cos(elevation)*Math.cos(azimuth),y:r*Math.cos(elevation)*Math.sin(azimuth),z:r*Math.sin(elevation)};
+        window.__complexViewerCamera=camera;queue({'scene.camera':camera});
+      }else{
+        viewportDragging=true;
+        const d=baseline.domain,dx=(center.x-baseline.center.x)*(d.xmax-d.xmin)/Math.max(1,el.clientWidth),dy=(center.y-baseline.center.y)*(d.ymax-d.ymin)/Math.max(1,el.clientHeight);
+        const cx=(d.xmin+d.xmax)/2-dx,cy=(d.ymin+d.ymax)/2+dy,hx=(d.xmax-d.xmin)/2,hy=(d.ymax-d.ymin)/2;
+        Object.assign(state.domain,{xmin:cx-hx,xmax:cx+hx,ymin:cy-hy,ymax:cy+hy});
+        ['xmin','xmax','ymin','ymax'].forEach(k=>document.getElementById(k).value=Number(state.domain[k].toPrecision(9)));
+        scheduleRender();
+      }
     }else{
+      const factor=points.length>1?baseline.distance/Math.max(10,Math.hypot(points[0].x-points[1].x,points[0].y-points[1].y)):1;
       const [x0,x1]=baseline.xr,[y0,y1]=baseline.yr;
       const dx=(center.x-baseline.center.x)*(x1-x0)/el._fullLayout.xaxis._length;
       const dy=(center.y-baseline.center.y)*(y1-y0)/el._fullLayout.yaxis._length;
@@ -1592,6 +1601,7 @@ function bindTouchNavigation(el,is3D){
       if(completedVersion!==version||fingers.size)return;
       if(pending||busy||frame){requestAnimationFrame(settle);return;}
       el.__touchGesture=false;
+      if(is3D){viewportDragging=false;computeAndRender();}
       if(!is3D&&exhibitView==='cross'){
         const xr=el._fullLayout.xaxis.range,yr=el._fullLayout.yaxis.range;
         const values=[...xr,...yr];
