@@ -36,3 +36,9 @@ input[type=range]::-moz-range-thumb{width:23px;height:23px;border:3px solid #fff
 .holomorphic-result{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;background:#fff;border:1px solid #e3e6eb;border-radius:5px;color:#333;font:12px/1.8 var(--mono)}
 .holomorphic-result.analysis-error{color:#a52d2d;border-color:#e3b7b7;background:#fffafa}
 @media(max-width:700px){.analysis-point{grid-template-columns:1fr 1fr}.analysis-point button{grid-column:1/-1;width:100%}.holomorphic-result{font-size:11px}}
+
+.conversion-trigger{width:100%;min-height:42px;margin:8px 0 0;padding:0 12px;background:#fff;border-color:#b8c9dc;color:#28577e;font-size:12px}
+.conversion-trigger:hover{background:#f0f6fc}
+.conversion-steps{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px;padding:10px;background:#fff;border:1px solid #dbe2ea;border-radius:5px;color:#333;font:12px/1.9 var(--mono)}
+.conversion-steps.conversion-error{color:#a52d2d;border-color:#e3b7b7;background:#fffafa}
+@media(max-width:700px){.conversion-steps{font-size:11px}}
