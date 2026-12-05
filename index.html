@@ -140,6 +140,8 @@
             <button type="button" id="analyzeHolomorphicBtn">解析する</button>
           </div>
           <div id="holomorphicResult" class="holomorphic-result" role="status" aria-live="polite">成分を入力して「解析する」を押してください。</div>
+          <button type="button" id="showConversionStepsBtn" class="conversion-trigger">式を変換して手順を見る</button>
+          <div id="conversionSteps" class="conversion-steps" role="status" aria-live="polite">u, v の式を入力してボタンを押すと、対応する変換規則と整理結果を表示します。</div>
         </div>
       </div>
       <div class="formula-error" id="formulaError"></div>
@@ -2157,6 +2159,80 @@ function analysisPolyZExpression(u,v){
   }
   return terms.length?terms.join(' + ').replace(/\+ \(-/g,'- ('):'0';
 }
+
+function conversionChoose(n,k){
+  if(k<0||k>n)return 0;
+  let r=1;for(let j=1;j<=Math.min(k,n-k);j++)r=r*(n-j+1)/j;return r;
+}
+function convertPolynomialToZbar(uPoly,vPoly){
+  const out=new Map(),add=(key,z)=>{const cur=out.get(key)||{re:0,im:0};cur.re+=z.re;cur.im+=z.im;out.set(key,cur);};
+  const keys=new Set([...uPoly.keys(),...vPoly.keys()]);
+  for(const key of keys){
+    const [a,b]=key.split(',').map(Number),coeff={re:uPoly.get(key)||0,im:vPoly.get(key)||0};
+    if(Math.abs(coeff.re)+Math.abs(coeff.im)<1e-10)continue;
+    const phase=[{re:1,im:0},{re:0,im:-1},{re:-1,im:0},{re:0,im:1}][b%4];
+    const scale=1/Math.pow(2,a+b);
+    for(let r=0;r<=a;r++)for(let s=0;s<=b;s++){
+      const sign=((b-s)%2)?-1:1;
+      const weight=sign*scale*conversionChoose(a,r)*conversionChoose(b,s);
+      const m={re:phase.re*weight,im:phase.im*weight};
+      const z={re:coeff.re*m.re-coeff.im*m.im,im:coeff.re*m.im+coeff.im*m.re};
+      const p=r+s,q=(a-r)+(b-s);add(p+','+q,z);
+    }
+  }
+  for(const [key,z] of out)if(Math.abs(z.re)<1e-9&&Math.abs(z.im)<1e-9)out.delete(key);
+  return out;
+}
+function conversionComplexText(z){
+  const re=Math.abs(z.re)<1e-9?0:Number(z.re.toPrecision(5)),im=Math.abs(z.im)<1e-9?0:Number(z.im.toPrecision(5));
+  if(im===0)return String(re);
+  if(re===0){if(im===1)return 'i';if(im===-1)return '-i';return String(im)+'i';}
+  return '('+re+(im<0?' − ':' + ')+(Math.abs(im)===1?'':Math.abs(im))+ 'i)';
+}
+function conversionPolynomialText(poly){
+  if(!poly.size)return '0';
+  const entries=[...poly.entries()].sort((a,b)=>{
+    const [ap,aq]=a[0].split(',').map(Number),[bp,bq]=b[0].split(',').map(Number);
+    return (bp+bq)-(ap+aq)||bp-ap||bq-aq;
+  });
+  return entries.map(([key,coef])=>{
+    const [p,q]=key.split(',').map(Number),c=conversionComplexText(coef);
+    const vars=[];
+    if(p)vars.push('z'+(p===1?'':'^'+p));
+    if(q)vars.push('z̄'+(q===1?'':'^'+q));
+    return vars.length?c+'·'+vars.join('·'):c;
+  }).join(' + ').replace(/\+ \(-/g,' − (');
+}
+function showConversionSteps(){
+  const out=document.getElementById('conversionSteps');
+  try{
+    const uText=document.getElementById('realComponentInput').value;
+    const vText=document.getElementById('imagComponentInput').value;
+    const u=analysisPoly(parseFormula(uText)),v=analysisPoly(parseFormula(vText));
+    if(!u||!v)throw new Error('この試作は多項式に対応します（+、−、×、定数、x・y、0〜12の整数乗）。');
+    const converted=convertPolynomialToZbar(u,v);
+    const containsZbar=[...converted.keys()].some(k=>Number(k.split(',')[1])>0);
+    const steps=[
+      '入力:  f(z) = ('+uText+') + i('+vText+')',
+      '変換規則:  x = (z + z̄)/2',
+      '　　　　　y = (z − z̄)/(2i)',
+      '分配法則で展開し、z^p·z̄^q の同類項をまとめる。',
+      '整理結果:  f(z) = '+conversionPolynomialText(converted)
+    ];
+    if(containsZbar){
+      steps.push('結論: z̄ を含む項が残ります。したがって、この関数は z だけの正則な式には整理できません。');
+    }else{
+      steps.push('結論: z̄ の項が消えました。z だけの式に整理でき、この多項式は全複素平面で正則です。');
+    }
+    if(hasParameterN(parseFormula(uText))||hasParameterN(parseFormula(vText)))
+      steps.push('注: パラメータ n は現在の設定値 n = '+parameterN.value+' として計算しました。');
+    out.textContent=steps.join('\n');out.classList.remove('conversion-error');
+  }catch(err){
+    out.textContent='変換できません: '+(err&&err.message?err.message:String(err));
+    out.classList.add('conversion-error');
+  }
+}
+
 function analyzeHolomorphic(){
   const out=document.getElementById('holomorphicResult');
   try{
@@ -2211,6 +2287,7 @@ function analyzeHolomorphic(){
 function initFormulaPanel(){
   const input = document.getElementById('formulaInput');
   document.getElementById('analyzeHolomorphicBtn').addEventListener('click',analyzeHolomorphic);
+  document.getElementById('showConversionStepsBtn').addEventListener('click',showConversionSteps);
   applyFormula(input.value);
   input.addEventListener('input', ()=>{if(state.formula.mode==='complex')applyFormula(input.value);});
   document.getElementById('complexModeBtn').addEventListener('click',()=>setFormulaInputMode('complex'));
