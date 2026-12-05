@@ -2088,6 +2088,7 @@ function analysisDeriv(node, variable){
       if(node.op==='-') return sub(da,db);
       if(node.op==='*') return add(mul(da,b),mul(a,db));
       if(node.op==='/') return div(sub(mul(da,b),mul(a,db)),pow(b,{type:'num',value:{re:2,im:0}}));
+      if(node.op==='^' && b.type==='num' && b.value.im===0 && b.value.re===0) return zero;
       if(node.op==='^' && b.type==='num' && b.value.im===0)
         return mul(mul(b,pow(a,{type:'num',value:{re:b.value.re-1,im:0}})),da);
       throw new Error('指数が変数のべき乗を含むため、記号微分に対応していません。');
@@ -2177,12 +2178,14 @@ function analyzeHolomorphic(){
     const r1=vals.ux-vals.vy,r2=vals.uy+vals.vx,tol=1e-7;
     const pointPass=Math.abs(r1)<tol&&Math.abs(r2)<tol;
     const lines=[
-      'f(z) = u(x,y) + i v(x,y)',
+      'f(z) = ('+document.getElementById('realComponentInput').value+') + i('+document.getElementById('imagComponentInput').value+')',
       'uₓ = '+analysisAstText(ux)+'　 uᵧ = '+analysisAstText(uy),
       'vₓ = '+analysisAstText(vx)+'　 vᵧ = '+analysisAstText(vy),
       'C–R 条件: uₓ − vᵧ = '+analysisAstText({type:'bin',op:'-',left:ux,right:vy})+' ; uᵧ + vₓ = '+analysisAstText({type:'bin',op:'+',left:uy,right:vx}),
       '点 ('+x0+', '+y0+') の残差: ('+Number(r1.toPrecision(6))+', '+Number(r2.toPrecision(6))+')'
     ];
+    if(pointPass) lines.push('点での導関数: f′(z₀) = '+Number(vals.ux.toPrecision(6))+' + i('+Number(vals.vx.toPrecision(6))+')');
+    if(hasParameterN(u)||hasParameterN(v)) lines.push('この判定は現在の n = '+parameterN.value+' の値で行っています。');
     if(polyProof){
       if(cr1Poly&&cr2Poly){
         lines.push('判定: 正則（全複素平面）。多項式として C–R 条件が恒等的に成立します。');
