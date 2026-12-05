@@ -131,6 +131,16 @@
         <label class="field-label">虚部 v(x,y) =</label>
         <input type="text" id="imagComponentInput" value="2*x*y" spellcheck="false" autocomplete="off">
         <p class="section-note">x = Re(z)、y = Im(z)。各式は実数値の式として入力します。</p>
+        <div class="holomorphic-tool" aria-labelledby="holomorphicTitle">
+          <h3 id="holomorphicTitle">複素微分・正則性を調べる</h3>
+          <p class="section-note">u, v の式から偏微分とコーシー・リーマン条件を計算します。多項式は式として判定し、それ以外は指定点で調べます。</p>
+          <div class="analysis-point">
+            <label>x₀ <input id="analysisX0" type="number" value="0" step="any"></label>
+            <label>y₀ <input id="analysisY0" type="number" value="0" step="any"></label>
+            <button type="button" id="analyzeHolomorphicBtn">解析する</button>
+          </div>
+          <div id="holomorphicResult" class="holomorphic-result" role="status" aria-live="polite">成分を入力して「解析する」を押してください。</div>
+        </div>
       </div>
       <div class="formula-error" id="formulaError"></div>
       <div id="formulaBranchWrap" class="hidden" style="margin-top:8px;">
@@ -2058,8 +2068,146 @@ function initParameterN(){
   }));
 }
 
+
+function analysisDeriv(node, variable){
+  const zero={type:'num',value:{re:0,im:0}}, one={type:'num',value:{re:1,im:0}};
+  const add=(a,b)=>({type:'bin',op:'+',left:a,right:b});
+  const sub=(a,b)=>({type:'bin',op:'-',left:a,right:b});
+  const mul=(a,b)=>({type:'bin',op:'*',left:a,right:b});
+  const div=(a,b)=>({type:'bin',op:'/',left:a,right:b});
+  const pow=(a,b)=>({type:'bin',op:'^',left:a,right:b});
+  const d=analysisDeriv;
+  switch(node.type){
+    case 'num': case 'parameter': return zero;
+    case 'varx': return variable==='x'?one:zero;
+    case 'vary': return variable==='y'?one:zero;
+    case 'neg': return {type:'neg',arg:d(node.arg,variable)};
+    case 'bin': {
+      const a=node.left,b=node.right, da=d(a,variable),db=d(b,variable);
+      if(node.op==='+') return add(da,db);
+      if(node.op==='-') return sub(da,db);
+      if(node.op==='*') return add(mul(da,b),mul(a,db));
+      if(node.op==='/') return div(sub(mul(da,b),mul(a,db)),pow(b,{type:'num',value:{re:2,im:0}}));
+      if(node.op==='^' && b.type==='num' && b.value.im===0)
+        return mul(mul(b,pow(a,{type:'num',value:{re:b.value.re-1,im:0}})),da);
+      throw new Error('指数が変数のべき乗を含むため、記号微分に対応していません。');
+    }
+    case 'call': {
+      const a=node.arg, da=d(a,variable);
+      if(node.name==='sin') return mul({type:'call',name:'cos',arg:a},da);
+      if(node.name==='cos') return {type:'neg',arg:mul({type:'call',name:'sin',arg:a},da)};
+      if(node.name==='tan') return div(da,pow({type:'call',name:'cos',arg:a},{type:'num',value:{re:2,im:0}}));
+      if(node.name==='exp') return mul({type:'call',name:'exp',arg:a},da);
+      if(node.name==='log') return div(da,a);
+      if(node.name==='sqrt') return div(da,mul({type:'num',value:{re:2,im:0}},{type:'call',name:'sqrt',arg:a}));
+      throw new Error('abs(), re(), im() などは微分できない点があるため、記号微分の対象外です。');
+    }
+    default: throw new Error('成分式には x, y と実数値の式を使ってください。');
+  }
+}
+function analysisAstText(node, parent=0){
+  if(node.type==='num') return String(Number(node.value.re.toPrecision(8)));
+  if(node.type==='parameter') return 'n';
+  if(node.type==='varx') return 'x';
+  if(node.type==='vary') return 'y';
+  if(node.type==='neg') return '-('+analysisAstText(node.arg)+')';
+  if(node.type==='call') return node.name+'('+analysisAstText(node.arg)+')';
+  if(node.type==='bin'){
+    const p=(node.op==='+'||node.op==='-')?1:(node.op==='*'||node.op==='/')?2:3;
+    const s=analysisAstText(node.left,p)+' '+node.op+' '+analysisAstText(node.right,p+(node.op==='-'||node.op==='/'));
+    return p<parent?'('+s+')':s;
+  }
+  return '?';
+}
+function analysisPoly(node){
+  const clean=m=>{for(const [k,v] of m)if(Math.abs(v)<1e-10)m.delete(k);return m;};
+  const add=(a,b,scale=1)=>{const r=new Map(a);for(const [k,v] of b)r.set(k,(r.get(k)||0)+scale*v);return clean(r);};
+  const mul=(a,b)=>{const r=new Map();for(const [ka,va] of a)for(const [kb,vb] of b){const [ax,ay]=ka.split(',').map(Number),[bx,by]=kb.split(',').map(Number),k=(ax+bx)+','+(ay+by);r.set(k,(r.get(k)||0)+va*vb);}return clean(r);};
+  if(node.type==='num') return node.value.im===0?new Map([['0,0',node.value.re]]):null;
+  if(node.type==='parameter') return new Map([['0,0',parameterN.value]]);
+  if(node.type==='varx') return new Map([['1,0',1]]);
+  if(node.type==='vary') return new Map([['0,1',1]]);
+  if(node.type==='neg'){const a=analysisPoly(node.arg);return a?add(new Map(),a,-1):null;}
+  if(node.type==='bin'){
+    const a=analysisPoly(node.left),b=analysisPoly(node.right);if(!a||!b)return null;
+    if(node.op==='+')return add(a,b);
+    if(node.op==='-')return add(a,b,-1);
+    if(node.op==='*')return mul(a,b);
+    if(node.op==='^' && node.right.type==='num'&&node.right.value.im===0&&Number.isInteger(node.right.value.re)&&node.right.value.re>=0&&node.right.value.re<=12){
+      let r=new Map([['0,0',1]]);for(let i=0;i<node.right.value.re;i++)r=mul(r,a);return r;
+    }
+  }
+  return null;
+}
+function analysisPolyEqual(a,b){
+  if(!a||!b)return false;
+  const keys=new Set([...a.keys(),...b.keys()]);
+  for(const k of keys)if(Math.abs((a.get(k)||0)-(b.get(k)||0))>1e-8)return false;
+  return true;
+}
+function analysisPolyZExpression(u,v){
+  const terms=[];
+  const max=Math.max(0,...[...u.keys(),...v.keys()].map(k=>Number(k.split(',')[0])));
+  for(let n=max;n>=0;n--){
+    const re=u.get(n+',0')||0,im=v.get(n+',0')||0;
+    if(Math.abs(re)<1e-10&&Math.abs(im)<1e-10)continue;
+    const c=(Number(re.toPrecision(6)))+(im<0?'':' + ')+(Number(im.toPrecision(6)))+'i';
+    terms.push(n===0?'('+c+')':'('+c+')*z'+(n===1?'':'^'+n));
+  }
+  return terms.length?terms.join(' + ').replace(/\+ \(-/g,'- ('):'0';
+}
+function analyzeHolomorphic(){
+  const out=document.getElementById('holomorphicResult');
+  try{
+    const u=parseFormula(document.getElementById('realComponentInput').value);
+    const v=parseFormula(document.getElementById('imagComponentInput').value);
+    const x0=Number(document.getElementById('analysisX0').value),y0=Number(document.getElementById('analysisY0').value);
+    if(!Number.isFinite(x0)||!Number.isFinite(y0))throw new Error('調べる点 x₀, y₀ に有限の数を入力してください。');
+    const ux=analysisDeriv(u,'x'),uy=analysisDeriv(u,'y'),vx=analysisDeriv(v,'x'),vy=analysisDeriv(v,'y');
+    const uPoly=analysisPoly(u),vPoly=analysisPoly(v);
+    const uxPoly=analysisPoly(ux),uyPoly=analysisPoly(uy),vxPoly=analysisPoly(vx),vyPoly=analysisPoly(vy);
+    const polyProof=!!(uPoly&&vPoly&&uxPoly&&uyPoly&&vxPoly&&vyPoly);
+    const cr1Poly=polyProof&&analysisPolyEqual(uxPoly,vyPoly);
+    const cr2Poly=polyProof&&analysisPolyEqual(uyPoly,new Map([...vxPoly].map(([k,a])=>[k,-a])));
+    const oldMode=state.formula.mode;state.formula.mode='components';
+    let vals;
+    try{
+      vals={ux:evalAst(ux,{re:x0,im:y0}).re,uy:evalAst(uy,{re:x0,im:y0}).re,vx:evalAst(vx,{re:x0,im:y0}).re,vy:evalAst(vy,{re:x0,im:y0}).re};
+    }finally{state.formula.mode=oldMode;}
+    const r1=vals.ux-vals.vy,r2=vals.uy+vals.vx,tol=1e-7;
+    const pointPass=Math.abs(r1)<tol&&Math.abs(r2)<tol;
+    const lines=[
+      'f(z) = u(x,y) + i v(x,y)',
+      'uₓ = '+analysisAstText(ux)+'　 uᵧ = '+analysisAstText(uy),
+      'vₓ = '+analysisAstText(vx)+'　 vᵧ = '+analysisAstText(vy),
+      'C–R 条件: uₓ − vᵧ = '+analysisAstText({type:'bin',op:'-',left:ux,right:vy})+' ; uᵧ + vₓ = '+analysisAstText({type:'bin',op:'+',left:uy,right:vx}),
+      '点 ('+x0+', '+y0+') の残差: ('+Number(r1.toPrecision(6))+', '+Number(r2.toPrecision(6))+')'
+    ];
+    if(polyProof){
+      if(cr1Poly&&cr2Poly){
+        lines.push('判定: 正則（全複素平面）。多項式として C–R 条件が恒等的に成立します。');
+        lines.push('f′(z) = uₓ + i vₓ = '+analysisAstText(ux)+' + i('+analysisAstText(vx)+')');
+        lines.push('z だけの表示: f(z) = '+analysisPolyZExpression(uPoly,vPoly));
+      }else{
+        lines.push('判定: 正則ではありません。多項式として C–R 条件が恒等的には成立しません。');
+        lines.push('点での複素微分可能性: '+(pointPass?'この点では C–R 条件が成立（多項式なので微分可能）。':'この点では複素微分不可能（C–R 条件が不成立）。'));
+      }
+    }else{
+      lines.push(pointPass
+        ?'点での判定: この点では C–R 条件が成立。式がこの点の近くで C¹ なら複素微分可能です。'
+        :'点での判定: この点で C–R 条件が不成立なので、複素微分不可能です。');
+      lines.push('領域全体の正則性: この式の形では恒等判定できません。点の確認だけでは領域全体の証明になりません。');
+    }
+    out.textContent=lines.join('\n');out.classList.remove('analysis-error');
+  }catch(err){
+    out.textContent='解析できません: '+(err&&err.message?err.message:String(err));
+    out.classList.add('analysis-error');
+  }
+}
+
 function initFormulaPanel(){
   const input = document.getElementById('formulaInput');
+  document.getElementById('analyzeHolomorphicBtn').addEventListener('click',analyzeHolomorphic);
   applyFormula(input.value);
   input.addEventListener('input', ()=>{if(state.formula.mode==='complex')applyFormula(input.value);});
   document.getElementById('complexModeBtn').addEventListener('click',()=>setFormulaInputMode('complex'));
