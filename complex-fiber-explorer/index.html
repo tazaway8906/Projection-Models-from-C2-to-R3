@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Complex Fiber Explorer</title>
+<meta name="description" content="Holomorphic Geometry and Real Projections: C²≅R⁴ から R³ への射影・ファイバー・複素関数グラフの可視化">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/app.css">
+</head><body>
+<header><b>Complex Fiber Explorer</b><span>Holomorphic Geometry and Real Projections</span><button id="th" style="float:right" aria-label="テーマ切替">◐ テーマ</button></header>
+<main>
+<aside>
+<h2>Projection Settings</h2>
+<select id="pm"><option value="o">直交射影（正規直交基底）</option><option value="A">標準テスト (a, b+c, d)</option><option value="M">任意の3×4行列 A（斜交射影を含む）</option></select>
+<div id="amat" hidden><div class="g" style="grid-template-columns:repeat(4,1fr)"><input type="number" step="any" data-a="0" aria-label="A11"><input type="number" step="any" data-a="1" aria-label="A12"><input type="number" step="any" data-a="2" aria-label="A13"><input type="number" step="any" data-a="3" aria-label="A14"><input type="number" step="any" data-a="4" aria-label="A21"><input type="number" step="any" data-a="5" aria-label="A22"><input type="number" step="any" data-a="6" aria-label="A23"><input type="number" step="any" data-a="7" aria-label="A24"><input type="number" step="any" data-a="8" aria-label="A31"><input type="number" step="any" data-a="9" aria-label="A32"><input type="number" step="any" data-a="10" aria-label="A33"><input type="number" step="any" data-a="11" aria-label="A34"></div><button id="amA">標準テスト</button> <button id="amO">斜交射影の例</button><small>行列 A の核が射影方向です（階数3を検証）。斜交射影の例: 核 (1,1,0,1) に沿って超平面 d=0 へ射影</small></div>
+<p>核 v = (Re α, Im α, Re β, Im β)</p>
+<div class="g">
+<label>v₁ = Re α<input type="number" step="any" data-v="0"></label><label>v₂ = Im α<input type="number" step="any" data-v="1"></label>
+<label>v₃ = Re β<input type="number" step="any" data-v="2"></label><label>v₄ = Im β<input type="number" step="any" data-v="3"></label>
+</div><div id="err" role="alert"></div>
+<h2>点 P（Z は作業平面の高さ）</h2>
+<div class="g" style="grid-template-columns:1fr 1fr 1fr"><label>X<input type="number" step=".1" id="p0"></label><label>Y<input type="number" step=".1" id="p1"></label><label>Z<input type="number" step=".1" id="p2"></label></div>
+<h2>Function Settings（陽関数 z₂ = f(z₁)）</h2>
+<select id="fm" aria-label="関数入力モード"><option value="e">陽関数 z₂ = f(z₁)</option><option value="r">実部・虚部 u(x,y), v(x,y)</option><option value="i">陰関数 g(z₁,z₂)=0</option></select>
+<div data-m="e"><label>f(z) = <input id="fsrc" spellcheck="false"></label></div>
+<div data-m="r"><label>u(x,y) = <input id="usrc" spellcheck="false"></label><label>v(x,y) = <input id="vsrc" spellcheck="false"></label><small>z₂ = u + iv。変数は実数 x, y（実数にならない値は未定義）</small></div>
+<div data-m="i"><label>g(z, w) = <input id="gsrc" spellcheck="false"></label><small>z=z₁, w=z₂、複素数値で右辺は 0。下の「P = F(…)」は z₁ に対する解 w を使います。解の探索は N≤24</small></div>
+<div id="ferr" style="color:#FF6B83" role="alert"></div>
+<div class="g"><label>定義域 ±<input type="number" id="fdom" min="0.1" step="0.5"></label><label>解像度 N<input type="number" id="fres" min="4" max="80" step="4"></label></div>
+<label>許容誤差 |g|<input type="number" id="ftol" step="any"></label>
+<div class="g"><label>探索解像度<input type="number" id="fns" min="50" step="500"></label><label>重複判定 Δt<input type="number" id="fdup" step="any"></label></div>
+<div class="g"><label>Re z₁<input type="number" id="gx" step="any" value="0"></label><label>Im z₁<input type="number" id="gy" step="any" value="0.5"></label></div>
+<p><button id="gp">P = F(z₁, f(z₁)) に設定</button></p>
+<small>使える記号: + − * / ^、exp log sqrt sin cos tan sinh cosh tanh、i pi e、変数 z</small>
+<h2>Display Settings</h2>
+<label><input type="checkbox" id="axes" checked>座標軸</label> <label><input type="checkbox" id="grid" checked>グリッド</label> <label><input type="checkbox" id="img" checked>4D軸の像</label> <label><input type="checkbox" id="gr" checked>関数グラフ</label>
+<label>表示 <select id="vw"><option value="p">射影 F（Mode A）</option><option value="s">断面（Mode B/C）</option></select></label>
+<div id="sl" hidden><label>固定する座標 <select id="sk"><option value="0">a = Re z₁</option><option value="1">b = Im z₁</option><option value="2">c = Re z₂</option><option value="3">d = Im z₂</option></select></label><label>値 s <input type="number" id="ssv" step="0.05"></label><input type="range" id="ssr" min="-6" max="6" step="0.01" style="width:100%" aria-label="s"></div>
+<p><button id="vr">視点リセット</button> <button id="clr">選択解除</button> <button id="rst">初期化</button></p>
+<h2>使い方</h2>
+<p>1. 核を入力<br>2. 3D画面をクリックして P を選択<br>3. 下のファイバー図かスライダーで t を選択<br>4. 右で座標を確認<br>ドラッグで回転、右ドラッグか Shift+ドラッグで移動、ホイールで拡大</p>
+</aside>
+<section><canvas id="cv" aria-label="3D射影ビュー"></canvas></section>
+<aside id="R"></aside>
+</main>
+<div id="fib">ファイバー図（横軸 t、縦軸は各4次元座標）。F はファイバー全体を1点 P に写します。
+<div style="display:flex;gap:8px"><canvas id="fc" style="flex:1;min-width:0;width:auto"></canvas><canvas id="cc" style="width:280px;height:150px;flex:none" aria-label="曲線 C(t)"></canvas></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input type="range" id="t" step="0.001" style="flex:1" aria-label="t"><label>t <input type="number" id="tn" step="0.1" style="width:90px"></label><label>範囲 ±<input type="number" id="rg" min="0.1" step="1" style="width:70px"></label></div></div>
+<details open><summary>数学的解析</summary><p id="tabs"></p><div id="tab"></div></details>
+
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script src="src/math.js"></script>
+<script src="src/analysis.js"></script>
+<script src="src/ui.js"></script>
+</body></html>
